@@ -1,4 +1,16 @@
 <!DOCTYPE html>
+<!--
+  hellocl · 数据台
+
+  界面动效改写自 DawnUI（https://github.com/csuyincs-creator/dawnui）：
+  上传区行进虚线、状态点变形、通知堆叠、搜索框弹性展开、登录标签下划线、下载进度环。
+  配色与版式仍为本项目自有变量，未使用 DawnUI 的样式表。
+
+  Required Notice: Copyright 2026 清晨方白晓 (Fang Baixiao in the morning)
+  DawnUI is licensed under the PolyForm Noncommercial License 1.0.0
+  <https://polyformproject.org/licenses/noncommercial/1.0.0>
+  本项目为个人学习用途，非商业使用；商业用途需先向作者获取授权。
+-->
 <html lang="zh-CN">
 <head>
 <meta charset="utf-8">
@@ -41,6 +53,10 @@
 
     --sh-1:0 1px 2px rgba(10,13,20,.05);
     --sh-blue:0 10px 24px -10px rgba(37,99,235,.55);
+
+    /* 弹性曲线来自 DawnUI 的微交互（见文件头许可说明），配色仍用本站变量 */
+    --spring:cubic-bezier(.34,1.56,.64,1);
+    --glide:cubic-bezier(.5,0,.2,1);
 
     --sans:"Noto Sans SC",-apple-system,BlinkMacSystemFont,"PingFang SC","Hiragino Sans GB","Microsoft YaHei",sans-serif;
     --mono:"IBM Plex Mono",ui-monospace,SFMono-Regular,"SF Mono",Menlo,Consolas,monospace;
@@ -87,12 +103,34 @@
   .bar-right{margin-left:auto;display:flex;align-items:center;gap:20px}
   .stamp,.sync{font-family:var(--mono);font-size:12.5px;color:var(--mute);line-height:1}
   .sync{display:inline-flex;align-items:center;gap:7px}
-  .sync i{width:6px;height:6px;border-radius:50%;background:var(--blue);flex:none;transition:background .25s ease}
-  .sync[data-state="saving"] i{animation:pulse .9s ease-in-out infinite}
-  .sync[data-state="error"] i{background:var(--alert)}
+  /* 状态点：形状在「就绪 / 处理中 / 出错」之间变形过渡，而不是直接换色（思路来自 DawnUI Presence Dot） */
+  .sync i{
+    position:relative;width:8px;height:8px;border-radius:50%;background:var(--blue);flex:none;
+    transition:background .3s ease,width .45s var(--spring),border-radius .45s var(--spring),transform .45s var(--spring);
+  }
+  .sync i::after{
+    content:"";position:absolute;inset:2px;border-radius:50%;background:#fff;
+    transform:scale(0);transition:transform .45s var(--spring);
+  }
+  .sync[data-state="saving"] i{width:18px;border-radius:5px}
+  .sync[data-state="saving"] i::after{transform:scale(1);border-radius:3px}
+  .sync[data-state="error"] i{background:var(--alert);transform:scale(.72)}
   @keyframes pulse{0%,100%{transform:scale(1);opacity:1}50%{transform:scale(1.9);opacity:.35}}
   .volatile{display:inline-flex;align-items:center;font-family:var(--mono);font-size:11.5px;color:#8A5A00;background:#FFF4E1;border:1px solid #F1DCB6;border-radius:999px;padding:4px 9px;line-height:1;cursor:help}
   .volatile[hidden]{display:none}
+
+  /* 通知堆叠：新通知从上方落入，把旧通知推向后层（思路来自 DawnUI Toast Stack） */
+  .toasts{position:fixed;top:76px;right:24px;z-index:80;width:min(300px,calc(100vw - 32px));height:0;pointer-events:none}
+  .tst-it{
+    position:absolute;left:0;right:0;top:0;min-height:48px;padding:11px 14px;border-radius:var(--r-md);
+    background:#fff;border:1px solid var(--rule);box-shadow:0 14px 30px -16px rgba(10,13,20,.34),var(--sh-1);
+    display:flex;align-items:center;gap:11px;transform-origin:50% 0;
+    transition:transform .55s var(--spring),opacity .4s ease;
+  }
+  .tst-it b{width:20px;height:20px;flex:none;border-radius:6px;display:grid;place-items:center;background:var(--blue-soft);color:var(--blue)}
+  .tst-it b::after{content:"";width:6px;height:6px;border-radius:50%;background:currentColor}
+  .tst-it[data-kind="bad"] b{background:var(--alert-soft);color:var(--alert)}
+  .tst-it .tx{font-size:13px;line-height:1.55;color:var(--ink-soft);word-break:break-word}
 
   /* ---------- buttons ---------- */
   .btn{
@@ -380,17 +418,27 @@
   .page-head p{margin:0;font-size:14.5px;font-weight:400;line-height:1.8;color:var(--mute);max-width:66ch}
 
   /* ---------- uploader ---------- */
+  /* 上传区：边框改用 SVG 虚线，文件靠近时行进加速、落下后变实线（思路来自 DawnUI Drop Zone） */
   .drop{
-    border:1.5px dashed var(--blue-line);border-radius:var(--r-lg);
+    position:relative;border:0;border-radius:var(--r-lg);
     background:linear-gradient(180deg,#F8FAFF 0%,#FFFFFF 72%);
     padding:30px 24px;text-align:center;cursor:pointer;
-    transition:border-color .2s ease,background .2s ease,transform .18s ease,box-shadow .2s ease;
+    transition:background .2s ease,transform .18s ease,box-shadow .2s ease;
   }
-  .drop:hover{border-color:var(--blue);background:#F4F8FF;box-shadow:0 12px 28px -22px rgba(37,99,235,.7)}
+  .drop-edge{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;overflow:visible}
+  .drop-edge rect{
+    width:calc(100% - 2px);height:calc(100% - 2px);
+    fill:transparent;stroke:var(--blue-line);stroke-width:1.5;stroke-dasharray:7 6;
+    transition:stroke .3s ease,fill .3s ease;
+  }
+  .drop:hover{background:#F4F8FF;box-shadow:0 12px 28px -22px rgba(37,99,235,.7)}
+  .drop:hover .drop-edge rect{stroke:var(--blue)}
   .drop b{display:block;font-size:15.5px;font-weight:600;color:var(--ink);margin-bottom:5px}
   .drop span{font-size:13px;font-weight:400;color:var(--mute)}
   .drop em{font-style:normal;color:var(--blue);font-weight:600}
-  .drop.is-over{border-color:var(--blue);background:#E9F1FF;transform:scale(1.005)}
+  .drop.is-over{background:#E9F1FF;transform:scale(1.005)}
+  .drop.is-over .drop-edge rect{stroke:var(--blue)}
+  .drop.is-landed .drop-edge rect{stroke:var(--blue);stroke-dasharray:none;fill:rgba(37,99,235,.06)}
 
   .veil{
     position:fixed;inset:14px;z-index:60;pointer-events:none;
@@ -455,25 +503,43 @@
   .file-table .c-act{width:198px;text-align:right}
   .file-table .act{opacity:1;gap:8px}
   .file-table .act button{
+    position:relative;overflow:hidden;
     min-width:82px;height:44px;padding:0 13px;
     border:1px solid var(--rule);background:#fff;color:var(--ink-soft);
     font-family:var(--sans);font-size:13px;font-weight:600;line-height:1;
     display:inline-flex;align-items:center;justify-content:center;gap:6px;
+    transition:width .5s cubic-bezier(.3,1.3,.5,1),background .3s ease,color .3s ease,border-color .3s ease;
   }
+  /* 下载按钮：点击后收缩成进度环，完成后以对勾确认（思路来自 DawnUI Download Ring） */
+  .file-table .act button .dl-txt{display:inline-flex;align-items:center;gap:6px;transition:opacity .2s ease,transform .3s ease}
+  .file-table .act button .dl-ring{position:absolute;inset:0;margin:auto;width:30px;height:30px;opacity:0;transform:rotate(-90deg);transition:opacity .2s ease}
+  .file-table .act button .dl-ring circle{fill:none;stroke-width:2.6}
+  .file-table .act button .dl-ring .bg{stroke:var(--blue-line)}
+  .file-table .act button .dl-ring .fg{stroke:var(--blue);stroke-linecap:round}
+  .file-table .act button .dl-ok{position:absolute;inset:0;margin:auto;display:grid;place-items:center;font-size:16px;font-weight:700;color:#fff;opacity:0;transform:scale(.3);transition:opacity .3s ease,transform .45s var(--spring)}
+  .file-table .act button.is-ring{width:44px;min-width:44px;padding:0}
+  .file-table .act button.is-ring .dl-txt{opacity:0;transform:scale(.8)}
+  .file-table .act button.is-ring .dl-ring{opacity:1;transition-delay:.18s}
+  .file-table .act button.is-done{background:var(--blue);border-color:var(--blue);color:#fff}
+  .file-table .act button.is-done .dl-ring{opacity:0;transition-delay:0s}
+  .file-table .act button.is-done .dl-ok{opacity:1;transform:scale(1)}
   .file-table .act button[data-dl]{color:var(--blue-deep);background:var(--blue-soft);border-color:var(--blue-line)}
   .file-table .act button[data-dl]:hover{color:#fff;background:var(--blue);border-color:var(--blue)}
   .file-table .act button[data-kill]{color:var(--alert);background:#fff;border-color:#F2C9C9}
   .file-table .act button[data-kill]:hover{color:#B91C1C;background:var(--alert-soft);border-color:#E9AAAA}
 
   /* ---------- 文件搜索 ---------- */
-  .nav-search{position:relative;width:204px;flex:0 1 204px;min-width:140px}
+  /* 聚焦时像橡皮一样弹性展开（思路来自 DawnUI Rubber Search） */
+  .nav-search{--open-w:268px;position:relative;width:204px;flex:0 1 204px;min-width:140px;transition:width .5s var(--spring),flex-basis .5s var(--spring)}
+  .nav-search.is-open{width:var(--open-w);flex-basis:var(--open-w)}
   .nav-search > svg{position:absolute;left:12px;top:50%;transform:translateY(-50%);width:15px;height:15px;color:var(--mute-2);pointer-events:none}
   .nav-search input{
     width:100%;height:38px;border:1px solid var(--rule);border-radius:var(--pill);
     background:#F7F9FC;color:var(--ink);font-family:var(--sans);font-size:13px;font-weight:500;
     padding:0 34px 0 34px;outline:none;
-    transition:border-color .18s ease,box-shadow .18s ease,background .18s ease;
+    transition:border-color .18s ease,box-shadow .18s ease,background .18s ease,transform .4s var(--spring);
   }
+  .nav-search.is-open input{transform:scaleY(1.05)}
   .nav-search input::placeholder{color:var(--mute-2)}
   .nav-search input:focus{background:#fff;border-color:var(--blue);box-shadow:0 0 0 4px rgba(37,99,235,.12)}
   .search-clear{
@@ -666,6 +732,8 @@
   .about-list{list-style:none;margin:0;padding:0;border-top:1px solid var(--rule)}
   .about-list li{padding:13px 0;border-bottom:1px solid var(--rule-soft);font-size:14px;font-weight:400;line-height:1.75;color:var(--mute)}
   .about-list b{color:var(--ink);font-weight:600;margin-right:7px}
+  .about-list a{color:var(--blue);text-decoration:none;border-bottom:1px solid var(--blue-line)}
+  .about-list a:hover{border-bottom-color:var(--blue)}
   .about-side{display:flex;flex-direction:column;gap:18px}
   .about-mail{margin:0 0 10px}
   .about-mail a{
@@ -696,12 +764,15 @@
   .gate-submit{width:100%;height:46px;margin-top:4px}
   .gate-err{min-height:18px;margin:10px 0 0;font-size:13px;line-height:1.5;color:var(--alert)}
   .gate-err:empty{margin:0;min-height:0}
-  .gate-tabs{display:flex;gap:4px;padding:3px;background:var(--rule-soft);border-radius:var(--r-sm);margin:0 0 22px}
+  .gate-tabs{position:relative;display:flex;gap:4px;padding:0 0 9px;margin:0 0 22px;border-bottom:1px solid var(--rule)}
   .gate-hint{margin:-10px 0 18px;font-size:13px;line-height:1.65;color:var(--mute)}
   .gate-hint[hidden]{display:none}
-  .gate-tab{flex:1;height:36px;border:0;border-radius:calc(var(--r-sm) - 2px);background:transparent;font-family:var(--sans);font-size:13.5px;font-weight:600;color:var(--mute);cursor:pointer;transition:background .15s,color .15s,box-shadow .15s}
-  .gate-tab:hover{color:var(--ink)}
-  .gate-tab.is-on{background:var(--page);color:var(--ink);box-shadow:0 1px 3px rgba(16,24,40,.08)}
+  .gate-tab{flex:1;height:38px;border:0;border-radius:var(--r-sm);background:transparent;font-family:var(--sans);font-size:13.5px;font-weight:600;color:var(--mute);cursor:pointer;transition:background .15s,color .2s}
+  .gate-tab > span{display:inline-block;white-space:nowrap}
+  .gate-tab:hover{color:var(--ink);background:#F4F6FA}
+  .gate-tab.is-on{background:none;color:var(--blue);box-shadow:none}
+  .gate-tab:disabled{opacity:.45;cursor:default}
+  .gate-line{position:absolute;bottom:-1px;left:0;right:0;height:3px;border-radius:2px;background:var(--blue)}
   .gate-links{display:flex;gap:18px;justify-content:center;margin-top:18px}
   .gate-links .gate-skip{margin:0}
   .gate-skip{display:block;margin:24px auto 0;background:none;border:0;padding:6px;font-family:var(--sans);font-size:13.5px;color:var(--mute);cursor:pointer;transition:color .15s}
@@ -729,7 +800,7 @@
   /* ---------- responsive ---------- */
   @media (max-width:1280px){
     .bar-in{gap:20px}
-    .nav-search{width:170px;flex-basis:170px}
+    .nav-search{width:170px;flex-basis:170px;--open-w:214px}
     .bar-right{gap:14px}
   }
   @media (max-width:1120px){
@@ -737,7 +808,7 @@
     .pane.is-on{grid-template-columns:minmax(0,1fr);gap:34px}
     .rail{display:grid;grid-template-columns:1fr 1fr;gap:20px;align-items:start}
     .note{grid-column:1 / -1}
-    .nav-search{width:150px;flex-basis:150px;min-width:120px}
+    .nav-search{width:150px;flex-basis:150px;min-width:120px;--open-w:186px}
     .insight-summary{grid-template-columns:repeat(2,minmax(0,1fr))}
     .insight-stat:nth-child(3){border-left:0;border-top:1px solid var(--rule)}
     .insight-stat:nth-child(4){border-top:1px solid var(--rule)}
@@ -839,7 +910,7 @@
     .prev-wrap{padding:12px 14px 14px}
     .page-head h1{font-size:25px}
     .act{opacity:1}
-    .nav-search{order:4;width:100%;flex:1 0 100%;max-width:none}
+    .nav-search{order:4;width:100%;flex:1 0 100%;max-width:none;--open-w:100%}
     .nav-search input{height:42px}
     .insight-card{padding:18px;gap:17px}
     .insight-summary{grid-template-columns:1fr 1fr}
@@ -921,9 +992,10 @@
     <p class="gate-lead">同一账号在任何设备登录，看到的是同一批文件。换电脑、换手机都不用重新上传。</p>
 
     <div class="gate-tabs" role="tablist" aria-label="登录方式">
-      <button class="gate-tab is-on" type="button" id="tabPwd" role="tab" aria-selected="true">密码登录</button>
-      <button class="gate-tab" type="button" id="tabOtp" role="tab" aria-selected="false">邮箱验证码</button>
-      <button class="gate-tab" type="button" id="tabReg" role="tab" aria-selected="false">注册</button>
+      <button class="gate-tab is-on" type="button" id="tabPwd" role="tab" aria-selected="true"><span>密码登录</span></button>
+      <button class="gate-tab" type="button" id="tabOtp" role="tab" aria-selected="false"><span>邮箱验证码</span></button>
+      <button class="gate-tab" type="button" id="tabReg" role="tab" aria-selected="false"><span>注册</span></button>
+      <i class="gate-line" id="gateLine" aria-hidden="true"></i>
     </div>
 
     <p class="gate-hint" id="gateHint" hidden>填邮箱 → 点「获取验证码」→ 输入邮件里的数字码，账号就建好了。顺手设个密码，下次不用再等验证码。</p>
@@ -1104,6 +1176,7 @@
     </div>
 
     <div class="drop" id="drop" role="button" tabindex="0" aria-label="上传 CSV、Excel 或 JSON 文件">
+      <svg class="drop-edge" aria-hidden="true" focusable="false"><rect x="1" y="1" rx="16"/></svg>
       <b>把文件拖到这里，或<em>点击选择</em></b>
       <span>支持 CSV、Excel（.xlsx / .xls）、JSON，可以一次选多个</span>
     </div>
@@ -1204,6 +1277,7 @@
           <li>建议把重要文件在「数据表」里下载一份，别只留在这里。</li>
           <li>Excel 支持 .xlsx 全量解析；旧版 .xls 能保存原文件，但无法统计行数，会显示为「—」。</li>
           <li><b>特别声明</b>该网站云服务存储为个人库，网站维护看个人心情！</li>
+          <li>部分界面动效改写自 <a href="https://github.com/csuyincs-creator/dawnui" target="_blank" rel="noopener">DawnUI</a>（PolyForm Noncommercial 1.0.0，Copyright 2026 清晨方白晓），仅用于个人学习等非商业用途。</li>
         </ul>
       </div>
 
@@ -1253,6 +1327,7 @@
 
 <div class="veil" id="veil" aria-hidden="true"><span>松手上传 · CSV / Excel / JSON</span></div>
 <div class="sr" id="live" role="status" aria-live="polite"></div>
+<div class="toasts" id="toasts" aria-hidden="true"></div>
 <input type="file" id="fileInput" accept=".csv,.json,.xlsx,.xls,text/csv,application/json,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,application/vnd.ms-excel" multiple hidden>
 
 
@@ -1534,6 +1609,25 @@
     return "登录";
   }
 
+  /* 登录方式的下划线：在标签之间拉伸滑动，并贴合每个文字的宽度（思路来自 DawnUI Underline Tabs） */
+  var gateLineIdx = -1;
+  function moveGateLine(next){
+    var line = document.getElementById("gateLine");
+    var wrap = document.querySelector(".gate-tabs");
+    var prev = gateLineIdx;
+    gateLineIdx = next;
+    if(!line || !wrap || next < 0) return;
+    var span = wrap.querySelectorAll(".gate-tab > span")[next];
+    if(!span || !span.offsetWidth) return;
+    var L0 = span.offsetLeft;
+    var dir = prev < 0 ? 0 : (next >= prev ? 1 : -1);
+    var lead = dir >= 0 ? "right" : "left";
+    var trail = dir >= 0 ? "left" : "right";
+    line.style.transition = lead + " .25s var(--glide), " + trail + " .5s var(--spring) .08s";
+    line.style.left = L0 + "px";
+    line.style.right = (wrap.offsetWidth - L0 - span.offsetWidth) + "px";
+  }
+
   function applyMode(m){
     gateMode = m;
     var pwd = m === "pwd", set = m === "setpwd", reg = m === "reg";
@@ -1546,6 +1640,7 @@
     document.getElementById("tabPwd").classList.toggle("is-on", pwd);
     document.getElementById("tabOtp").classList.toggle("is-on", m === "otp");
     document.getElementById("tabReg").classList.toggle("is-on", reg);
+    moveGateLine(pwd ? 0 : (m === "otp" ? 1 : (reg ? 2 : -1)));
     document.getElementById("tabPwd").setAttribute("aria-selected", pwd ? "true" : "false");
     document.getElementById("tabOtp").setAttribute("aria-selected", m === "otp" ? "true" : "false");
     document.getElementById("tabReg").setAttribute("aria-selected", reg ? "true" : "false");
@@ -1856,6 +1951,49 @@
   function live(t){
     var el = document.getElementById("live");
     if(el) el.textContent = t;
+    toast(t);
+  }
+
+  /* 堆叠通知：新的一条从上方落入，把旧的推向后层；同一条消息 1.5 秒内不重复弹 */
+  var toastList = [], toastLast = "", toastLastAt = 0;
+  function toastLayout(){
+    toastList.forEach(function(e, i){
+      e.style.transform = "translateY(" + (i * 12) + "px) scale(" + (1 - i * .06) + ")";
+      e.style.opacity = i > 2 ? "0" : String(1 - i * .28);
+      e.style.zIndex = String(20 - i);
+    });
+  }
+  function toastDrop(e){
+    var i = toastList.indexOf(e);
+    if(i >= 0) toastList.splice(i, 1);
+    e.style.opacity = "0";
+    e.style.transform = "translateY(" + (toastList.length * 12) + "px) scale(.9)";
+    window.setTimeout(function(){ if(e.parentNode) e.parentNode.removeChild(e); }, 420);
+  }
+  function toast(text){
+    var box = document.getElementById("toasts");
+    if(!box || !text) return;
+    var now = Date.now();
+    if(text === toastLast && now - toastLastAt < 1500) return;
+    toastLast = text; toastLastAt = now;
+
+    var it = document.createElement("div");
+    it.className = "tst-it";
+    if(/失败|错误|无法|不支持/.test(text)) it.setAttribute("data-kind", "bad");
+    var dot = document.createElement("b");
+    var tx = document.createElement("span");
+    tx.className = "tx";
+    tx.textContent = text;
+    it.appendChild(dot); it.appendChild(tx);
+    it.style.transform = "translateY(-28px) scale(1.04)";
+    it.style.opacity = "0";
+    box.appendChild(it);
+    toastList.unshift(it);
+    void it.offsetWidth;            // 先让入场位置生效，再过渡到目标位置
+    toastLayout();
+
+    while(toastList.length > 3) toastDrop(toastList[toastList.length - 1]);
+    window.setTimeout(function(){ toastDrop(it); }, 3400);
   }
   function extOf(name){
     var m = /\.([a-z0-9]+)$/i.exec(String(name || ""));
@@ -2500,6 +2638,7 @@
   async function handleFiles(list){
     var arr = Array.prototype.slice.call(list || []);
     if(!arr.length) return;
+    if(typeof dropEdge !== "undefined") dropEdge.land();
 
     var good = 0, rows = 0, bad = [], warnList = [];
     for(var i = 0; i < arr.length; i++){
@@ -3126,7 +3265,9 @@
         '<td class="c-time"><span>' + fmtTime(f.uploadedAt) + "</span></td>" +
         '<td class="c-act"><div class="act">' +
           '<button type="button" data-dl="' + f.id + '" title="下载原文件" aria-label="下载 ' +
-            esc(f.name) + '"><span aria-hidden="true">↓</span>下载</button>' +
+            esc(f.name) + '"><span class="dl-txt"><span aria-hidden="true">↓</span>下载</span>' +
+            '<svg class="dl-ring" viewBox="0 0 40 40" aria-hidden="true"><circle cx="20" cy="20" r="13" class="bg"/><circle cx="20" cy="20" r="13" class="fg"/></svg>' +
+            '<span class="dl-ok" aria-hidden="true">✓</span></button>' +
           '<button type="button" data-kill="' + f.id + '" title="删除文件" aria-label="删除 ' +
             esc(f.name) + '"><span aria-hidden="true">×</span>删除</button>' +
         "</div></td>" +
@@ -3374,6 +3515,9 @@
 
   var fileSearch = document.getElementById("fileSearch");
   var searchClear = document.getElementById("searchClear");
+  var navSearch = fileSearch.closest(".nav-search");
+  fileSearch.addEventListener("focus", function(){ if(navSearch) navSearch.classList.add("is-open"); });
+  fileSearch.addEventListener("blur", function(){ if(navSearch && !fileSearch.value) navSearch.classList.remove("is-open"); });
   function clearFileSearch(focus){
     fileQuery = "";
     fileSearch.value = "";
@@ -3399,6 +3543,39 @@
     }
   });
 
+  /* 上传区虚线行进：平时慢速流动，文件靠近时加速，落下后变实线并弹性回弹 */
+  var dropEdge = (function(){
+    var box = document.getElementById("drop");
+    var rect = box && box.querySelector(".drop-edge rect");
+    if(!rect) return { over:function(){}, idle:function(){}, land:function(){} };
+    var off = 0, speed = 9, target = 9, last = 0, timer = 0, shown = true;
+    if(window.IntersectionObserver){
+      new IntersectionObserver(function(es){ shown = es[0].isIntersecting; }).observe(box);
+    }
+    function frame(now){
+      var dt = last ? Math.min(.05, (now - last) / 1000) : 0;
+      last = now;
+      if(shown && !document.hidden){
+        speed += (target - speed) * Math.min(1, dt * 4);
+        off -= speed * dt;
+        rect.style.strokeDashoffset = off.toFixed(1);
+      }
+      requestAnimationFrame(frame);
+    }
+    requestAnimationFrame(frame);
+    return {
+      over: function(){ box.classList.remove("is-landed"); target = 70; },
+      idle: function(){ target = 9; },
+      land: function(){
+        target = 0;
+        box.classList.add("is-landed");
+        if(box.animate) box.animate([{ transform: "scale(1.03)" }, { transform: "none" }], { duration: 420, easing: "cubic-bezier(.34,1.56,.64,1)" });
+        window.clearTimeout(timer);
+        timer = window.setTimeout(function(){ box.classList.remove("is-landed"); target = 9; }, 1600);
+      }
+    };
+  })();
+
   function hasFiles(e){
     var t = e.dataTransfer;
     if(!t) return false;
@@ -3413,6 +3590,7 @@
     dragDepth++;
     setVeil(true);
     document.getElementById("drop").classList.add("is-over");
+    dropEdge.over();
   });
   window.addEventListener("dragover", function(e){
     if(!hasFiles(e)) return;
@@ -3422,7 +3600,7 @@
   window.addEventListener("dragleave", function(e){
     if(!hasFiles(e)) return;
     dragDepth = Math.max(0, dragDepth - 1);
-    if(!dragDepth){ setVeil(false); document.getElementById("drop").classList.remove("is-over"); }
+    if(!dragDepth){ setVeil(false); document.getElementById("drop").classList.remove("is-over"); dropEdge.idle(); }
   });
   window.addEventListener("drop", function(e){
     if(!hasFiles(e)) return;
@@ -3430,6 +3608,7 @@
     dragDepth = 0;
     setVeil(false);
     document.getElementById("drop").classList.remove("is-over");
+    dropEdge.land();
     if(e.dataTransfer.files && e.dataTransfer.files.length) handleFiles(e.dataTransfer.files);
   });
 
@@ -3471,9 +3650,38 @@
     return null;
   }
 
+  /* 下载进度环：按钮先收缩成圆环，环走满后以对勾确认，再回到按钮 */
+  var RING_C = 2 * Math.PI * 13;
+  function ringStart(btn){
+    var fg = btn && btn.querySelector(".dl-ring .fg");
+    if(!fg) return null;
+    fg.style.strokeDasharray = RING_C;
+    fg.style.strokeDashoffset = RING_C;
+    btn.classList.add("is-ring");
+    return fg;
+  }
+  function ringFinish(btn, ok){
+    var fg = btn && btn.querySelector(".dl-ring .fg");
+    if(!fg){ if(ok) flash(btn, "已下载"); return; }
+    if(!ok){ btn.classList.remove("is-ring"); return; }
+    var t0 = performance.now(), DUR = 520;
+    (function step(now){
+      var p = Math.min(1, (now - t0) / DUR);
+      var e = p < .5 ? 2 * p * p : 1 - Math.pow(-2 * p + 2, 2) / 2;
+      fg.style.strokeDashoffset = String(RING_C * (1 - e));
+      if(p < 1){ requestAnimationFrame(step); return; }
+      btn.classList.add("is-done");
+      window.setTimeout(function(){
+        btn.classList.remove("is-ring", "is-done");
+        fg.style.strokeDashoffset = String(RING_C);
+      }, 1200);
+    })(performance.now());
+  }
+
   async function doDownload(id, btn){
     var f = findFile(id);
     if(!f){ live("找不到这个文件"); return; }
+    ringStart(btn);
     var blob = f.blob;
     if(f.remote){
       sync("saving", "取回原文件…");
@@ -3482,16 +3690,18 @@
       }catch(e){
         sync("error", "下载失败");
         live("云端取文件失败，请检查网络后重试");
+        ringFinish(btn, false);
         return;
       }
     }
     if(download(f.name, blob, f.mime)){
       sync("ok", "已下载 " + f.name);
-      flash(btn, "已下载");
       live("已下载 " + f.name);
+      ringFinish(btn, true);
     }else{
       sync("error", "下载失败");
       live("下载失败，请换一个浏览器再试");
+      ringFinish(btn, false);
     }
   }
 
@@ -3582,6 +3792,10 @@
   document.getElementById("tabPwd").addEventListener("click", function(){ applyMode("pwd"); document.getElementById("gatePwd").focus(); });
   document.getElementById("tabOtp").addEventListener("click", function(){ applyMode("otp"); document.getElementById("gateEmail").focus(); });
   document.getElementById("tabReg").addEventListener("click", function(){ applyMode("reg"); document.getElementById("gateEmail").focus(); });
+  window.addEventListener("resize", function(){
+    var gate = document.getElementById("gate");
+    if(gate && !gate.hidden && gateLineIdx >= 0){ var i = gateLineIdx; gateLineIdx = -1; moveGateLine(i); }
+  });
   document.getElementById("gateReset").addEventListener("click", function(){
     applyMode("setpwd");
     document.getElementById("gateCode").value = "";
